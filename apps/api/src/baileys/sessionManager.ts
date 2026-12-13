@@ -155,7 +155,17 @@ class SessionManager {
       state.status = "connected";
       state.qr = null;
       state.manual = false;
-      await this.persistStatus(channelId, "connected");
+
+      const rawJid = state.sock?.user?.id;
+      const phone = rawJid?.split("@")[0]?.split(":")[0];
+      try {
+        await prisma.channel.update({
+          where: { id: channelId },
+          data: { status: "connected", ...(phone ? { phoneNumber: `+${phone}` } : {}) },
+        });
+      } catch {
+        /* ignore */
+      }
     }
 
     if (update.connection === "close") {
