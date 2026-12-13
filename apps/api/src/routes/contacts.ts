@@ -1,11 +1,21 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
-import { createContactSchema, updateContactSchema } from "@wa/shared";
+import {
+  createContactSchema,
+  importContactsSchema,
+  updateContactSchema,
+  type ImportResult,
+} from "@wa/shared";
 import { prisma } from "../db.js";
 import { contactToDto } from "../lib/serialize.js";
 
 function normalizePhone(phone: string): string {
   return phone.replace(/[\s()\-]/g, "");
+}
+
+function isValidPhone(phone: string): boolean {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length >= 6 && digits.length <= 20;
 }
 
 export async function contactRoutes(app: FastifyInstance) {
@@ -52,6 +62,58 @@ export async function contactRoutes(app: FastifyInstance) {
       },
     });
     return reply.code(201).send(contactToDto(contact));
+  });
+
+  app.post("/contacts/import", { preHandler: [app.requireOrg] }, async (req) => {
+    const body = importContactsSchema.parse(req.body);
+    const orgId = req.user.orgId;
+    const result: ImportResult = {
+      received: body.contacts.length,
+      created: 0,
+      skipped: 0,
+      invalid: 0,
+      errors: [],
+    };
+
+    const seen = new Map<string, { phone: string; name: string | null; tags: string | null }>();
+    for (const row of body.contacts) {
+      const phone = normalizePhone(row.phone);
+      if (!isValidPhone(phone)) {
+        result.invalid += 1;
+        if (result.errors.length < 5) result.errors.push(`Invalid phone: ${row.phone}`);
+        continue;
+      }
+      if (seen.has(phone)) {
+        result.skipped += 1;
+        continue;
+      }
+      const tags = row.tags?.map((t) => t.trim()).filter(Boolean) ?? [];
+      seen.set(phone, {
+        phone,
+        name: row.name?.trim() || null,
+        tags: tags.length ? JSON.stringify(tags) : null,
+      });
+    }
+
+    const phones = [...seen.keys()];
+    if (phones.length > 0) {
+      const existing = await prisma.contact.findMany({
+        where: { orgId, phone: { in: phones } },
+        select: { phone: true },
+      });
+      const existingSet = new Set(existing.map((c) => c.phone));
+      result.skipped += existingSet.size;
+
+      const toCreate = [...seen.values()].filter((c) => !existingSet.has(c.phone));
+      if (toCreate.length > 0) {
+        await prisma.contact.createMany({
+          data: toCreate.map((c) => ({ orgId, ...c })),
+        });
+        result.created = toCreate.length;
+      }
+    }
+
+    return result;
   });
 
   app.patch("/contacts/:id", { preHandler: [app.requireOrg] }, async (req, reply) => {

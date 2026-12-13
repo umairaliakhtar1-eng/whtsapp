@@ -77,7 +77,7 @@ docker-compose.yml            # Postgres + Redis (production parity)
 - [x] Multi-tenant schema: `Organization`, `Membership`, org-scoped `Channel` / `Contact` / etc.
 - [x] Auth: register (user + org + owner), login, `/me`, switch org, create org
 - [x] RBAC fields (`owner`/`admin`/`agent`) + `requireOrg` membership guard
-- [x] Contacts CRUD (org-scoped, search, tags, opt-in/out flags)
+- [x] Contacts CRUD (org-scoped, search, tags, opt-in/out flags) + **CSV bulk import**
 - [x] Channels create/list/delete with Cloud/Baileys type + limits
 - [x] React dashboard shell, org switcher, login/register
 - [x] `ChannelProvider` interface + provider stubs

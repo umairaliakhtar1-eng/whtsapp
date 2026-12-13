@@ -62,6 +62,28 @@ export const updateContactSchema = createContactSchema.partial().extend({
 });
 export type UpdateContactInput = z.infer<typeof updateContactSchema>;
 
+/* ----------------------------- bulk import ------------------------------- */
+
+export const importContactRowSchema = z.object({
+  phone: z.string().min(1).max(40),
+  name: z.string().max(120).optional(),
+  tags: z.array(z.string().max(40)).max(20).optional(),
+});
+export type ImportContactRow = z.infer<typeof importContactRowSchema>;
+
+export const importContactsSchema = z.object({
+  contacts: z.array(importContactRowSchema).min(1).max(5000),
+});
+export type ImportContactsInput = z.infer<typeof importContactsSchema>;
+
+export interface ImportResult {
+  received: number;
+  created: number;
+  skipped: number;
+  invalid: number;
+  errors: string[];
+}
+
 /* -------------------------------- channels ------------------------------- */
 
 export const createChannelSchema = z.object({

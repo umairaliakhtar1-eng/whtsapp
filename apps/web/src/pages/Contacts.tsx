@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { ContactDto } from "@wa/shared";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import type { ContactDto, ImportResult } from "@wa/shared";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { parseContactsCsv } from "../lib/csv";
 
 export default function Contacts() {
   const { activeOrgId } = useAuth();
@@ -15,6 +16,10 @@ export default function Contacts() {
   const [name, setName] = useState("");
   const [tags, setTags] = useState("");
   const [adding, setAdding] = useState(false);
+
+  const [csv, setCsv] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<string | null>(null);
 
   const load = useCallback(async (term: string) => {
     setLoading(true);
@@ -73,6 +78,38 @@ export default function Contacts() {
     } catch (err) {
       setError(errorMessage(err, "Could not delete contact"));
     }
+  }
+
+  async function onImportCsv(e: FormEvent) {
+    e.preventDefault();
+    const contacts = parseContactsCsv(csv);
+    if (contacts.length === 0) {
+      setError("CSV mein koi valid row nahi mili. Format: phone, name, tags");
+      return;
+    }
+    setImporting(true);
+    setError(null);
+    setImportResult(null);
+    try {
+      const res = await api.post<ImportResult>("/contacts/import", { contacts });
+      setImportResult(
+        `${res.created} added · ${res.skipped} skipped · ${res.invalid} invalid (total ${res.received})`,
+      );
+      if (res.errors.length) setError(res.errors.join("; "));
+      setCsv("");
+      await load(search.trim());
+    } catch (err) {
+      setError(errorMessage(err, "Could not import contacts"));
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCsv(await file.text());
+    e.target.value = "";
   }
 
   return (
@@ -137,6 +174,53 @@ export default function Contacts() {
               {adding ? "Adding…" : "Add"}
             </button>
           </div>
+        </form>
+      </section>
+
+      <section className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Bulk import (CSV)
+          </h2>
+          <label className="btn-ghost cursor-pointer py-1 text-xs">
+            Upload .csv
+            <input
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              className="hidden"
+              onChange={onFile}
+            />
+          </label>
+        </div>
+        <p className="mt-1 text-xs text-slate-400">
+          Format:{" "}
+          <code className="rounded bg-slate-100 px-1">phone, name, tags</code> — tags{" "}
+          <code className="rounded bg-slate-100 px-1">;</code> ya{" "}
+          <code className="rounded bg-slate-100 px-1">|</code> se separate. Header row optional. Ek
+          line = ek contact.
+        </p>
+        <form className="mt-3 space-y-2" onSubmit={onImportCsv}>
+          <textarea
+            className="input min-h-[90px] resize-y font-mono text-xs"
+            placeholder={"+923001234567, Ayesha Khan, lead;vip\n+923009876543, Bilal Ahmed, customer\n+923331112223"}
+            value={csv}
+            onChange={(e) => setCsv(e.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-400">
+              {csv.trim()
+                ? `${parseContactsCsv(csv).length} row(s) detected`
+                : "Paste CSV or upload a file"}
+            </span>
+            <button className="btn-primary py-1.5" type="submit" disabled={importing || !csv.trim()}>
+              {importing ? "Importing…" : "Import contacts"}
+            </button>
+          </div>
+          {importResult && (
+            <div className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-700">
+              {importResult}
+            </div>
+          )}
         </form>
       </section>
 
