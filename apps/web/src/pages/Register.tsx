@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { AuthShell } from "../components/AuthShell";
+import { errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function Register() {
@@ -23,7 +24,7 @@ export default function Register() {
       await register({ name, email, password, orgName });
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      setError(errorMessage(err, "Registration failed"));
     } finally {
       setBusy(false);
     }

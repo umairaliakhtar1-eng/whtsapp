@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 
 const nav = [
   { to: "/", label: "Dashboard", end: true },
+  { to: "/send", label: "Send", end: false },
   { to: "/channels", label: "Channels", end: false },
   { to: "/contacts", label: "Contacts", end: false },
 ];

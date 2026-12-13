@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { AuthShell } from "../components/AuthShell";
+import { errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function Login() {
@@ -21,7 +22,7 @@ export default function Login() {
       await login(email, password);
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(errorMessage(err, "Login failed"));
     } finally {
       setBusy(false);
     }

@@ -4,10 +4,13 @@ import { Prisma } from "@prisma/client";
 import { ZodError } from "zod";
 import { env } from "./env.js";
 import { registerAuth } from "./auth.js";
+import { sessionManager } from "./baileys/sessionManager.js";
+import { prisma } from "./db.js";
 import { authRoutes } from "./routes/auth.js";
 import { orgRoutes } from "./routes/orgs.js";
 import { contactRoutes } from "./routes/contacts.js";
 import { channelRoutes } from "./routes/channels.js";
+import { messageRoutes } from "./routes/messages.js";
 
 async function main() {
   const app = Fastify({ logger: true });
@@ -37,10 +40,11 @@ async function main() {
     }
 
     const status = (err as { statusCode?: number }).statusCode ?? 500;
+    const message = err instanceof Error ? err.message : "Internal server error";
     if (status >= 500) req.log.error(err);
     return reply
       .code(status)
-      .send({ error: status >= 500 ? "Internal server error" : err.message });
+      .send({ error: status >= 500 ? "Internal server error" : message });
   });
 
   app.get("/api/health", async () => ({ ok: true, service: "wa-suite-api" }));
@@ -49,9 +53,35 @@ async function main() {
   await app.register(orgRoutes, { prefix: "/api" });
   await app.register(contactRoutes, { prefix: "/api" });
   await app.register(channelRoutes, { prefix: "/api" });
+  await app.register(messageRoutes, { prefix: "/api" });
+
+  const shutdown = async () => {
+    try {
+      await sessionManager.shutdown();
+      await app.close();
+    } finally {
+      process.exit(0);
+    }
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
   app.log.info(`API ready → http://localhost:${env.PORT}/api`);
+
+  // Restore previously connected Baileys sessions (no re-scan needed).
+  void (async () => {
+    try {
+      const channels = await prisma.channel.findMany({
+        where: { type: "baileys", status: { in: ["connected", "connecting", "qr"] } },
+      });
+      for (const channel of channels) {
+        sessionManager.connect(channel.id, channel.orgId).catch(() => undefined);
+      }
+    } catch {
+      /* ignore restore errors */
+    }
+  })();
 }
 
 main().catch((err) => {

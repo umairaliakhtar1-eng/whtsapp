@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { ChannelDto, ChannelType } from "@wa/shared";
-import { api } from "../lib/api";
+import type { ChannelDto, ChannelRuntimeStatus, ChannelType } from "@wa/shared";
+import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 const statusStyles: Record<string, string> = {
@@ -22,13 +22,18 @@ export default function Channels() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [adding, setAdding] = useState(false);
 
+  // QR / connect modal
+  const [target, setTarget] = useState<ChannelDto | null>(null);
+  const [runtime, setRuntime] = useState<ChannelRuntimeStatus>({ status: "connecting", qr: null });
+  const [connectBusy, setConnectBusy] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       setChannels(await api.get<ChannelDto[]>("/channels"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load channels");
+      setError(errorMessage(err, "Could not load channels"));
     } finally {
       setLoading(false);
     }
@@ -37,6 +42,33 @@ export default function Channels() {
   useEffect(() => {
     void load();
   }, [load, activeOrgId]);
+
+  // Poll runtime status while the connect modal is open.
+  useEffect(() => {
+    if (!target) return;
+    let alive = true;
+    const tick = async () => {
+      try {
+        const status = await api.get<ChannelRuntimeStatus>(`/channels/${target.id}/status`);
+        if (!alive) return;
+        setRuntime(status);
+        if (status.status === "connected") {
+          await load();
+          setTimeout(() => {
+            if (alive) setTarget(null);
+          }, 1200);
+        }
+      } catch {
+        /* keep polling */
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 2000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [target, load]);
 
   async function onAdd(e: FormEvent) {
     e.preventDefault();
@@ -48,19 +80,45 @@ export default function Channels() {
       setPhoneNumber("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add channel");
+      setError(errorMessage(err, "Could not add channel"));
     } finally {
       setAdding(false);
     }
   }
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this channel?")) return;
+  async function startConnect(channel: ChannelDto) {
+    setError(null);
+    setRuntime({ status: "connecting", qr: null });
+    setTarget(channel);
+    setConnectBusy(true);
     try {
-      await api.del(`/channels/${id}`);
+      const status = await api.post<ChannelRuntimeStatus>(`/channels/${channel.id}/connect`);
+      setRuntime(status);
+    } catch (err) {
+      setError(errorMessage(err, "Could not start connection"));
+      setTarget(null);
+    } finally {
+      setConnectBusy(false);
+    }
+  }
+
+  async function onDisconnect(channel: ChannelDto) {
+    if (!window.confirm("Disconnect this number? You will need to scan the QR again.")) return;
+    try {
+      await api.post(`/channels/${channel.id}/disconnect`);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete channel");
+      setError(errorMessage(err, "Could not disconnect"));
+    }
+  }
+
+  async function onDelete(channel: ChannelDto) {
+    if (!window.confirm("Delete this channel?")) return;
+    try {
+      await api.del(`/channels/${channel.id}`);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete channel"));
     }
   }
 
@@ -69,7 +127,8 @@ export default function Channels() {
       <div>
         <h1 className="text-2xl font-semibold">Channels</h1>
         <p className="text-sm text-slate-500">
-          Connect official Cloud API or unofficial Baileys numbers.
+          Connect official Cloud API or unofficial Baileys numbers. The connected number is your{" "}
+          <span className="font-medium">sender</span>.
         </p>
       </div>
 
@@ -118,10 +177,6 @@ export default function Channels() {
             </button>
           </div>
         </form>
-        <p className="mt-3 text-xs text-slate-400">
-          Connect flow (QR for Baileys, credentials for Cloud API) arrives in M2/M3. Channels are
-          created as <span className="font-medium">disconnected</span> for now.
-        </p>
       </section>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -147,20 +202,89 @@ export default function Channels() {
               {c.phoneNumber ? (
                 <span className="font-mono">{c.phoneNumber}</span>
               ) : (
-                <span className="text-slate-300">No number set</span>
+                <span className="text-slate-300">Number set after QR scan</span>
               )}
               <span className="mx-1">·</span>
               limit {c.dailyLimit}/day
             </div>
 
-            <div className="mt-auto flex justify-end">
-              <button className="btn-danger py-1" onClick={() => onDelete(c.id)}>
+            <div className="mt-auto flex flex-wrap justify-end gap-2">
+              {c.type === "baileys" &&
+                (c.status === "connected" ? (
+                  <button className="btn-ghost py-1" onClick={() => onDisconnect(c)}>
+                    Disconnect
+                  </button>
+                ) : (
+                  <button className="btn-primary py-1" onClick={() => startConnect(c)}>
+                    {c.status === "qr" ? "Show QR" : "Connect"}
+                  </button>
+                ))}
+              {c.type === "cloud" && (
+                <span className="badge bg-slate-100 text-slate-400">
+                  connect in M3
+                </span>
+              )}
+              <button className="btn-danger py-1" onClick={() => onDelete(c)}>
                 Delete
               </button>
             </div>
           </div>
         ))}
       </div>
+
+      {target && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4">
+          <div className="card w-full max-w-sm">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="font-semibold">Connect sender</h3>
+                <p className="text-xs text-slate-500">{target.label}</p>
+              </div>
+              <button
+                className="text-slate-400 hover:text-slate-600"
+                onClick={() => setTarget(null)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 grid place-items-center rounded-xl border border-slate-100 bg-slate-50 p-4">
+              {runtime.status === "connected" ? (
+                <div className="py-8 text-center">
+                  <div className="text-3xl">✅</div>
+                  <div className="mt-2 text-sm font-medium text-brand-700">Connected!</div>
+                  <div className="text-xs text-slate-500">You can send messages now.</div>
+                </div>
+              ) : runtime.qr ? (
+                <img
+                  src={runtime.qr}
+                  alt="WhatsApp QR code"
+                  className="h-[300px] w-[300px] rounded-lg bg-white"
+                />
+              ) : (
+                <div className="py-16 text-center text-sm text-slate-500">
+                  {connectBusy || runtime.status === "connecting"
+                    ? "Starting session & generating QR…"
+                    : "Waiting for QR…"}
+                </div>
+              )}
+            </div>
+
+            <ol className="mt-4 space-y-1 text-xs text-slate-500">
+              <li>1. Phone par WhatsApp kholein</li>
+              <li>2. Settings → Linked devices → Link a device</li>
+              <li>3. Yeh QR scan karein</li>
+            </ol>
+
+            <div className="mt-4 flex justify-end">
+              <button className="btn-ghost" onClick={() => setTarget(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

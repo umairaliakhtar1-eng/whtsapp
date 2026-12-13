@@ -70,7 +70,9 @@ packages/shared/              # zod schemas + DTOs
 docker-compose.yml            # Postgres + Redis (production parity)
 ```
 
-## M1 status (done)
+## Status
+
+### M1 (done)
 
 - [x] Multi-tenant schema: `Organization`, `Membership`, org-scoped `Channel` / `Contact` / etc.
 - [x] Auth: register (user + org + owner), login, `/me`, switch org, create org
@@ -80,9 +82,30 @@ docker-compose.yml            # Postgres + Redis (production parity)
 - [x] React dashboard shell, org switcher, login/register
 - [x] `ChannelProvider` interface + provider stubs
 
+### M2 (done)
+
+- [x] Baileys connection manager (one socket per channel) + auto-reconnect
+- [x] QR login — `POST /channels/:id/connect`, poll `GET /channels/:id/status`
+- [x] Auth session persisted on disk (`.baileys/<channelId>`) → no re-scan on restart
+- [x] Sessions restored automatically on boot
+- [x] Single send — `POST /messages/send` + `MessageLog` history
+- [x] Channels UI: Connect button + QR modal
+- [x] **Send** page: pick sender + contact/number + type message + send, with recent logs
+
+## How to send your first message
+
+1. **Channels** tab → *Add channel* → type **Baileys** → label → Add.
+2. Channel card pe **Connect** → QR modal khulega.
+3. Phone: WhatsApp → **Settings → Linked devices → Link a device** → QR scan.
+4. Status **connected** hote hi modal band ho jayega.
+5. **Send** tab → sender select → contact choose ya number type → message likh → **Send message**.
+
+> Session restart ke baad bhi rehti hai (`.baileys/` folder). Disconnect/Logout karne pe
+> dobara QR scan karna hoga. Cloud API (official) send **M3** mein aayega.
+
 ## Roadmap
 
-- **M2:** Baileys connect (QR) + SessionManager + single send + logs
+- **M2:** Baileys connect (QR) + SessionManager + single send + logs ✅
 - **M3:** Cloud API connect + per-channel webhook + templates
 - **M4:** Campaigns + Redis/BullMQ throttling + scheduling + pause/resume
 - **M5:** Opt-out/suppression + safety guardrails + analytics + per-org quotas

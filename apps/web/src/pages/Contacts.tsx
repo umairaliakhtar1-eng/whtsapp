@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { ContactDto } from "@wa/shared";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 export default function Contacts() {
@@ -26,7 +26,7 @@ export default function Contacts() {
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load contacts");
+      setError(errorMessage(err, "Could not load contacts"));
     } finally {
       setLoading(false);
     }
@@ -59,7 +59,7 @@ export default function Contacts() {
       setTags("");
       await load(search.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add contact");
+      setError(errorMessage(err, "Could not add contact"));
     } finally {
       setAdding(false);
     }
@@ -71,7 +71,7 @@ export default function Contacts() {
       await api.del(`/contacts/${id}`);
       await load(search.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete contact");
+      setError(errorMessage(err, "Could not delete contact"));
     }
   }
 

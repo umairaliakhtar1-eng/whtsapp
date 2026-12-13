@@ -28,13 +28,16 @@ interface RequestOptions {
 
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const token = getToken();
+  const hasPayload = opts.body !== undefined;
+  const headers: Record<string, string> = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+  if (hasPayload) headers["Content-Type"] = "application/json";
+
   const res = await fetch(`/api${path}`, {
     method: opts.method ?? "GET",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    headers,
+    body: hasPayload ? JSON.stringify(opts.body) : undefined,
   });
 
   if (res.status === 204) return undefined as T;
@@ -59,3 +62,24 @@ export const api = {
   patch: <T>(path: string, body?: unknown) => request<T>(path, { method: "PATCH", body }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
+
+interface ZodIssueLike {
+  path?: (string | number)[];
+  message?: string;
+}
+
+/** Turns an API/Zod error into a readable message with field-level details. */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    const issues = Array.isArray(err.issues) ? (err.issues as ZodIssueLike[]) : [];
+    const details = issues
+      .map((issue) => {
+        const field = issue.path?.filter((p): p is string => typeof p === "string").join(".");
+        return field ? `${field}: ${issue.message}` : issue.message;
+      })
+      .filter(Boolean)
+      .join("; ");
+    return details ? `${err.message} — ${details}` : err.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}

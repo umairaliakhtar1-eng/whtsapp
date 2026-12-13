@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { ChannelDto } from "@wa/shared";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -52,7 +52,7 @@ export default function Dashboard() {
       await createOrg(orgName.trim());
       setOrgName("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create organization");
+      setError(errorMessage(err, "Could not create organization"));
     } finally {
       setBusy(false);
     }

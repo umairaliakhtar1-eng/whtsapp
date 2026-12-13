@@ -6,6 +6,7 @@ import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import Contacts from "./pages/Contacts";
 import Channels from "./pages/Channels";
+import Send from "./pages/Send";
 
 function Protected() {
   const { user } = useAuth();
@@ -31,6 +32,7 @@ export default function App() {
       <Route element={<Protected />}>
         <Route element={<Layout />}>
           <Route index element={<Dashboard />} />
+          <Route path="send" element={<Send />} />
           <Route path="channels" element={<Channels />} />
           <Route path="contacts" element={<Contacts />} />
         </Route>

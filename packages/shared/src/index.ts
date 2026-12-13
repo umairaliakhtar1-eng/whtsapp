@@ -71,6 +71,30 @@ export const createChannelSchema = z.object({
 });
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 
+/* -------------------------------- messages ------------------------------- */
+
+export const sendMessageSchema = z.object({
+  channelId: z.string().min(1),
+  to: z.string().min(6).max(30),
+  text: z.string().min(1).max(4096),
+});
+export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+
+export interface ChannelRuntimeStatus {
+  status: ChannelStatus;
+  qr: string | null;
+}
+
+export interface MessageLogDto {
+  id: string;
+  channelId: string;
+  toPhone: string;
+  waMessageId: string | null;
+  status: string;
+  error: string | null;
+  createdAt: string;
+}
+
 /* --------------------------------- models -------------------------------- */
 
 export interface UserDto {
